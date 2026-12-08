@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17324d">
+<meta name="description" content="Ứng dụng ôn tập hình ảnh xét nghiệm tế bào, hoạt động offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<title>Cytology Practice</title>
+<style>
+:root{--navy:#17324d;--blue:#285d83;--bg:#f3f6f9;--ink:#17212b;--muted:#617181;--line:#dbe3ea;--white:#fff;--good:#e7f5ec;--bad:#fff0ed}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--navy);color:white;padding:18px max(16px,env(safe-area-inset-left));position:sticky;top:0;z-index:5}
+header h1{font-size:21px;margin:0}header p{margin:3px 0 0;color:#d8e5ef;font-size:13px}
+main{max-width:980px;margin:auto;padding:16px 14px 40px}
+nav{display:flex;gap:8px;overflow:auto;padding:12px 0;position:sticky;top:72px;background:var(--bg);z-index:4}
+nav button{white-space:nowrap}
+button,.btn{border:0;border-radius:12px;background:var(--blue);color:#fff;padding:12px 16px;font-weight:650;font-size:15px;cursor:pointer}
+button.secondary{background:#e5edf4;color:var(--navy)}button.danger{background:#a33c36}button:disabled{opacity:.45}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:16px;margin:10px 0;box-shadow:0 2px 8px #102b4210}
+h2{font-size:19px;margin:0 0 12px;color:var(--navy)}h3{font-size:16px;margin:0 0 8px}
+label{display:block;font-weight:650;margin:12px 0 5px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #bdcbd7;border-radius:10px;font:inherit;background:white;color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.small{font-size:13px;color:var(--muted)}.hidden{display:none!important}
+#preview,#examImage{display:block;max-width:100%;max-height:58vh;object-fit:contain;margin:12px auto;border-radius:10px;background:#edf1f5}
+.thumb{width:76px;height:76px;object-fit:cover;border-radius:8px;background:#edf1f5}
+.item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.item .meta{flex:1;min-width:0}.item .meta strong{display:block;overflow-wrap:anywhere}
+#examAnswer{min-height:100px;font-size:18px}
+.feedback{padding:12px;border-radius:10px;margin-top:12px;background:#eef3f7}
+.good{background:var(--good)}.bad{background:var(--bad)}
+.stat{display:flex;gap:10px;flex-wrap:wrap}.stat span{background:#edf3f7;padding:7px 10px;border-radius:9px;font-size:13px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
+@media(max-width:640px){.row{grid-template-columns:1fr}main{padding:10px}.panel{padding:13px}nav{top:68px}button{padding:12px 14px}}
+</style>
+</head>
+<body>
+<header><h1>Cytology Practice</h1><p>Xiaomi Pad 8 Edition · Ôn tập hình ảnh · Có thể dùng offline</p></header>
+<main>
+<nav>
+<button data-tab="exam">Vào kiểm tra</button>
+<button class="secondary" data-tab="manage">Ngân hàng câu hỏi</button>
+<button class="secondary" data-tab="backup">Sao lưu & cài đặt</button>
+</nav>
+
+<section id="exam" class="tab">
+<div class="panel">
+<h2>Thi thử ngẫu nhiên</h2>
+<div class="row">
+<div><label for="examCount">Số câu muốn làm</label><input id="examCount" type="number" min="1" value="20"></div>
+<div><label for="examScope">Phạm vi</label><select id="examScope"><option value="all">Tất cả câu hỏi</option></select></div>
+</div>
+<p class="small" id="bankCount">Đang kiểm tra ngân hàng câu hỏi…</p>
+<div class="actions"><button id="startExam">Bắt đầu bài kiểm tra</button></div>
+</div>
+<div id="examArea" class="panel hidden">
+<div class="stat"><span id="progress">Câu 1</span><span id="remaining"></span></div>
+<h2 id="examPrompt" style="margin-top:12px"></h2>
+<p class="small" id="examSite"></p>
+<img id="examImage" alt="Hình ảnh câu hỏi">
+<label for="examAnswer">Câu trả lời của bạn</label>
+<textarea id="examAnswer" placeholder="Nhập tên bệnh lý / tổn thương…"></textarea>
+<div class="actions">
+<button id="submitAnswer">Nộp câu trả lời</button>
+<button id="nextQuestion" class="secondary hidden">Câu tiếp theo</button>
+<button id="finishExam" class="danger hidden">Kết thúc</button>
+</div>
+<div id="answerFeedback" class="feedback hidden"></div>
+</div>
+<div id="examSummary" class="panel hidden"></div>
+</section>
+
+<section id="manage" class="tab hidden">
+<div class="panel">
+<h2>1. Thêm ảnh vào thư viện</h2>
+<label for="imageFiles">Chọn một hoặc nhiều ảnh</label>
+<input id="imageFiles" type="file" accept="image/*" multiple>
+<p class="small">Ảnh được lưu trong bộ nhớ của trình duyệt trên thiết bị. Nên dùng JPG/PNG và đặt tên file dễ nhận biết.</p>
+<div id="imageStatus" class="small"></div>
+<div id="imageList"></div>
+</div>
+<div class="panel">
+<h2>2. Tạo câu hỏi</h2>
+<label for="qImage">Ảnh liên kết với câu hỏi</label><select id="qImage"><option value="">-- Chọn ảnh đã tải lên --</option></select>
+<label for="qSite">Vị trí / bệnh phẩm lấy mẫu</label><input id="qSite" placeholder="Ví dụ: Tế bào học cổ tử cung…">
+<label for="qPrompt">Gợi ý / yêu cầu nhận diện</label><textarea id="qPrompt" placeholder="Ví dụ: Quan sát tiêu bản và xác định tổn thương…"></textarea>
+<label for="qAnswer">Đáp án chuẩn</label><input id="qAnswer" placeholder="Tên bệnh lý / tổn thương">
+<label for="qExplain">Giải thích (không bắt buộc)</label><textarea id="qExplain" placeholder="Đặc điểm hình thái giúp nhận diện…"></textarea>
+<div class="actions"><button id="saveQuestion">Lưu câu hỏi</button><button id="clearQuestion" class="secondary">Xóa nội dung nhập</button></div>
+<p id="saveStatus" class="small"></p>
+</div>
+<div class="panel"><h2>3. Danh sách câu hỏi</h2><div id="questionList"></div></div>
+</section>
+
+<section id="backup" class="tab hidden">
+<div class="panel">
+<h2>Sao lưu dữ liệu</h2>
+<p>Xuất toàn bộ câu hỏi và ảnh thành một file JSON. Hãy sao lưu định kỳ và giữ file ở nơi an toàn để tránh mất dữ liệu khi xóa dữ liệu trình duyệt hoặc đổi máy.</p>
+<div class="actions"><button id="exportData">Xuất bản sao lưu</button></div>
+<label for="importData">Khôi phục từ file sao lưu JSON</label><input id="importData" type="file" accept="application/json,.json">
+<div id="backupStatus" class="small"></div>
+</div>
+<div class="panel">
+<h2>Trạng thái ứng dụng</h2>
+<p id="offlineStatus" class="small">Đang kiểm tra…</p>
+<p class="small">Ứng dụng cần được mở lần đầu khi có Internet để tải và lưu các thành phần phục vụ offline. Không xóa dữ liệu trang web trong Chrome nếu chưa xuất bản sao lưu.</p>
+</div>
+<div class="panel">
+<h2>Cài lên màn hình chính Xiaomi Pad 8</h2>
+<ol>
+<li>Đưa thư mục ứng dụng lên một máy chủ HTTPS (ví dụ GitHub Pages hoặc Netlify).</li>
+<li>Mở đường dẫn HTTPS bằng Chrome trên Xiaomi Pad 8.</li>
+<li>Mở menu ⋮ của Chrome, chọn <b>Cài đặt ứng dụng</b> hoặc <b>Thêm vào màn hình chính</b> (tên mục có thể khác tùy phiên bản).</li>
+<li>Mở app từ biểu tượng mới tạo. Mở app một lần khi có mạng để hoàn tất lưu bộ nhớ offline.</li>
+</ol>
+</div>
+</section>
+<footer>Dữ liệu câu hỏi và ảnh được lưu cục bộ trên trình duyệt của thiết bị.</footer>
+</main>
+<script>
+const DB_NAME='CytologyPracticeDB', DB_VERSION=1;
+let db, questions=[], images=[], examItems=[], examIndex=0, examResponses=[];
+const $=id=>document.getElementById(id);
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('images'))d.createObjectStore('images',{keyPath:'id'});if(!d.objectStoreNames.contains('questions'))d.createObjectStore('questions',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore(store)}
+function getAll(store){return new Promise((res,rej)=>{const r=tx(store).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+function put(store,obj){return new Promise((res,rej)=>{const r=tx(store,'readwrite').put(obj);r.onsuccess=()=>res();r.onerror=()=>rej(r.error);});}
+function del(store,id){return new Promise((res,rej)=>{const r=tx(store,'readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error);});}
+function uid(){return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function blobURL(blob){return URL.createObjectURL(blob)}
+async function refresh(){
+ images=await getAll('images');questions=await getAll('questions');
+ $('bankCount').textContent=`Ngân hàng hiện có ${questions.length} câu hỏi hoàn chỉnh.`;
+ $('qImage').innerHTML='<option value="">-- Chọn ảnh đã tải lên --</option>'+images.map(i=>`<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+ $('imageList').innerHTML=images.map(i=>`<div class="item"><img class="thumb" src="${blobURL(i.blob)}"><div class="meta"><strong>${esc(i.name)}</strong><span class="small">${(i.blob.size/1024).toFixed(0)} KB</span></div><button class="danger" data-del-image="${esc(i.id)}">Xóa ảnh</button></div>`).join('')||'<p class="small">Chưa có ảnh nào.</p>';
+ $('questionList').innerHTML=questions.map((q,n)=>{const im=images.find(x=>x.id===q.imageId);return `<div class="item"><div class="meta"><strong>${n+1}. ${esc(q.prompt||'Chưa có gợi ý')}</strong><span class="small">${esc(q.site)} · ${esc(im?.name||'Thiếu ảnh')}</span><br><span class="small">Đáp án: ${esc(q.answer)}</span></div><button class="danger" data-del-question="${esc(q.id)}">Xóa</button></div>`}).join('')||'<p class="small">Chưa có câu hỏi nào.</p>';
+ $('imageList').querySelectorAll('[data-del-image]').forEach(b=>b.onclick=async()=>{if(!confirm('Xóa ảnh này? Các câu hỏi đang dùng ảnh này sẽ không còn hình.'))return;await del('images',b.dataset.delImage);await refresh();});
+ $('questionList').querySelectorAll('[data-del-question]').forEach(b=>b.onclick=async()=>{if(confirm('Xóa câu hỏi này?')){await del('questions',b.dataset.delQuestion);await refresh();}});
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(s=>s.classList.add('hidden'));$(b.dataset.tab).classList.remove('hidden');document.querySelectorAll('nav button').forEach(x=>x.classList.add('secondary'));b.classList.remove('secondary');});
+$('imageFiles').onchange=async e=>{const files=[...e.target.files].filter(f=>f.type.startsWith('image/'));let done=0;for(const f of files){await put('images',{id:uid(),name:f.name,blob:f,addedAt:Date.now()});done++;}$('imageStatus').textContent=`Đã lưu ${done} ảnh vào thư viện.`;e.target.value='';await refresh();};
+$('saveQuestion').onclick=async()=>{const imageId=$('qImage').value,site=$('qSite').value.trim(),prompt=$('qPrompt').value.trim(),answer=$('qAnswer').value.trim();if(!imageId||!answer){$('saveStatus').textContent='Hãy chọn ảnh và nhập đáp án chuẩn.';return;}await put('questions',{id:uid(),imageId,site,prompt,answer,explain:$('qExplain').value.trim(),createdAt:Date.now()});$('saveStatus').textContent='Đã lưu câu hỏi.';$('qSite').value='';$('qPrompt').value='';$('qAnswer').value='';$('qExplain').value='';await refresh();};
+$('clearQuestion').onclick=()=>['qSite','qPrompt','qAnswer','qExplain'].forEach(id=>$(id).value='');
+$('startExam').onclick=async()=>{await refresh();const usable=questions.filter(q=>images.some(i=>i.id===q.imageId));if(!usable.length){alert('Bạn cần tạo ít nhất một câu hỏi có ảnh hợp lệ trước.');return;}const count=Math.max(1,Math.min(parseInt($('examCount').value)||20,usable.length));examItems=[...usable].sort(()=>Math.random()-.5).slice(0,count);examIndex=0;examResponses=[];$('examSummary').classList.add('hidden');$('examArea').classList.remove('hidden');showQuestion();};
+function showQuestion(){const q=examItems[examIndex],im=images.find(i=>i.id===q.imageId);$('progress').textContent=`Câu ${examIndex+1}/${examItems.length}`;$('remaining').textContent=`Còn ${examItems.length-examIndex} câu`;$('examPrompt').textContent=q.prompt||'Hãy quan sát hình ảnh và xác định bệnh lý / tổn thương.';$('examSite').textContent=q.site?`Bệnh phẩm / vị trí lấy mẫu: ${q.site}`:'';const url=blobURL(im.blob);$('examImage').src=url;$('examAnswer').value='';$('examAnswer').disabled=false;$('answerFeedback').classList.add('hidden');$('submitAnswer').classList.remove('hidden');$('nextQuestion').classList.add('hidden');$('finishExam').classList.add('hidden');}
+$('submitAnswer').onclick=()=>{const q=examItems[examIndex];if(!$('examAnswer').value.trim()){if(!confirm('Bạn chưa nhập câu trả lời. Vẫn nộp câu này?'))return;}examResponses.push({questionId:q.id,userAnswer:$('examAnswer').value.trim()});$('examAnswer').disabled=true;$('answerFeedback').innerHTML=`<b>Đáp án chuẩn:</b> ${esc(q.answer)}${q.explain?`<br><br><b>Giải thích:</b> ${esc(q.explain)}`:''}<p class="small">Tự đối chiếu câu trả lời của bạn với đáp án chuẩn.</p>`;$('answerFeedback').classList.remove('hidden');$('submitAnswer').classList.add('hidden');if(examIndex<examItems.length-1)$('nextQuestion').classList.remove('hidden');else $('finishExam').classList.remove('hidden');};
+$('nextQuestion').onclick=()=>{examIndex++;showQuestion();};
+$('finishExam').onclick=()=>{const rows=examItems.map((q,i)=>`<div class="item"><div class="meta"><b>Câu ${i+1}: ${esc(q.prompt||q.site||'Nhận diện hình ảnh')}</b><p class="small">Bạn trả lời: ${esc(examResponses[i]?.userAnswer||'(bỏ trống)')}</p><p><b>Đáp án:</b> ${esc(q.answer)}</p>${q.explain?`<p class="small">${esc(q.explain)}</p>`:''}</div></div>`).join('');$('examArea').classList.add('hidden');$('examSummary').innerHTML=`<h2>Hoàn thành bài kiểm tra</h2><p>Bạn đã làm ${examItems.length} câu. Đây là phần đối chiếu đáp án để tự đánh giá.</p>${rows}<button onclick="location.reload()">Quay lại</button>`;$('examSummary').classList.remove('hidden');};
+$('exportData').onclick=async()=>{const [ims,qs]=await Promise.all([getAll('images'),getAll('questions')]);const out={format:'cytology-practice-backup-v1',exportedAt:new Date().toISOString(),images:await Promise.all(ims.map(async i=>({id:i.id,name:i.name,type:i.blob.type,data:await blobToDataURL(i.blob)}))),questions:qs};const blob=new Blob([JSON.stringify(out)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cytology-practice-backup.json';a.click();URL.revokeObjectURL(a.href);};
+function blobToDataURL(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(blob);});}
+$('importData').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(data.format!=='cytology-practice-backup-v1')throw Error('Sai định dạng bản sao lưu.');if(!confirm('Khôi phục dữ liệu? Các mục trùng ID sẽ được ghi đè.'))return;for(const i of data.images||[]){const blob=await (await fetch(i.data)).blob();await put('images',{id:i.id,name:i.name,blob,addedAt:Date.now()});}for(const q of data.questions||[])await put('questions',q);$('backupStatus').textContent='Khôi phục thành công.';await refresh();}catch(err){$('backupStatus').textContent='Không thể khôi phục: '+err.message;}e.target.value='';};
+$('offlineStatus').textContent='Trạng thái mạng: '+(navigator.onLine?'Đang online':'Đang offline')+'.';
+window.addEventListener('online',()=>{$('offlineStatus').textContent='Đang online.'});window.addEventListener('offline',()=>{$('offlineStatus').textContent='Đang offline.'});
+(async()=>{try{db=await openDB();await refresh();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))await navigator.serviceWorker.register('./sw.js');}catch(e){alert('Không mở được cơ sở dữ liệu trên trình duyệt này: '+e.message);}})();
+</script>
+</body></html>
